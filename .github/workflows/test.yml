@@ -1,5 +1,5 @@
-name: Tests
-on: [push, workflow_dispatch]
+name: Build and test
+on: [push, pull_request]
 permissions:
   contents: read
 jobs:
@@ -7,38 +7,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-      - name: List links, emails and possible keys
-        run: |
-          {
-            echo '### Hosts'; echo '```'
-            git grep -hoE 'https?://[A-Za-z0-9._-]+' | sort | uniq -c | sort -rn || true
-            echo '```'; echo '### Emails'; echo '```'
-            git grep -noE '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}' -- ':!package-lock.json' || true
-            echo '```'; echo '### Possible keys, local paths and IP addresses'; echo '```'
-            git grep -niE 'api[_-]?key|secret|passw|bearer|private key|sk-[a-z0-9]{10}|gh[pous]_|AKIA|/Users/|/home/|[0-9]{1,3}(\.[0-9]{1,3}){3}|\.internal|\.corp' -- ':!package-lock.json' ':!.github' | cut -c1-200 || true
-            echo '```'; echo '### Commits'; echo '```'
-            git log --all --format='%h | %an | %ae | %cn | %ad | %s'
-            echo '```'; echo '### Branches and tags'; echo '```'
-            git branch -a; git tag
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          node-version: 22
+          cache: npm
       - run: npm ci
-      - name: Build
-        if: always()
-        run: |
-          set +e
-          npm run build > build.txt 2>&1; code=$?
-          { echo "### Build, exit $code"; echo '```'; tail -60 build.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          exit $code
-      - name: Unit tests
-        if: always()
-        run: |
-          set +e
-          NO_COLOR=1 npx vitest run > test.txt 2>&1; code=$?
-          { echo "### Tests, exit $code"; echo '```'; grep -E 'FAIL|Error:|Tests |Test Files' test.txt | sort -u | head -80; tail -8 test.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          exit $code
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test

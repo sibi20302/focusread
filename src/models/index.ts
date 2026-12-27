@@ -11,10 +11,7 @@ export { ProcessedText } from './ProcessedText';
 
 // Re-export interfaces from types for backward compatibility
 export type { 
-  Position,
-  DisplayConfig,
   SpeedConfig,
-  ReadingSession,
   UserSettings,
   AppState
 } from '../types';

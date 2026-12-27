@@ -52,7 +52,7 @@ export class Word {
    * Requirements: 2.2 - Anchor position calculation (30-40% rule)
    */
   static calculateAnchorIndex(word: string): number {
-    const length = word.length;
+    const length = Array.from(word).length;
     
     if (length <= 1) return 0;
     if (length <= 3) return 1;

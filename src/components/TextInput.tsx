@@ -1,5 +1,5 @@
 // TextInput component - Zen-focused text input and file uploads
-import React, { useState, useRef } from 'react';
+import React, { useMemo, useState, useRef } from 'react';
 import { TextProcessor } from '../services/TextProcessor';
 import { ProcessedText } from '../models';
 import { useAppStore } from '../store';
@@ -15,7 +15,7 @@ const TextInput: React.FC<TextInputProps> = ({ onTextProcessed, onError }) => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const processor = new TextProcessor();
+  const processor = useMemo(() => new TextProcessor(), []);
 
   // Get store actions
   const { setOriginalText, setProcessedText } = useAppStore();
@@ -36,6 +36,10 @@ const TextInput: React.FC<TextInputProps> = ({ onTextProcessed, onError }) => {
     setIsProcessing(false);
 
     if (result.success) {
+      if (result.data.totalWords === 0) {
+        onError?.('There are no words to read in that text.');
+        return;
+      }
       // Update store
       setOriginalText(textInput);
       setProcessedText(result.data);
@@ -58,8 +62,12 @@ const TextInput: React.FC<TextInputProps> = ({ onTextProcessed, onError }) => {
     setIsProcessing(false);
 
     if (result.success) {
+      if (result.data.totalWords === 0) {
+        onError?.(`There are no words to read in "${file.name}".`);
+        return;
+      }
       // Update store
-      setOriginalText(result.data.originalText || '');
+      setOriginalText(result.data.paragraphs.map((p) => p.text).join('\n\n'));
       setProcessedText(result.data);
       
       // Call callback for parent component
@@ -75,6 +83,8 @@ const TextInput: React.FC<TextInputProps> = ({ onTextProcessed, onError }) => {
     if (file) {
       handleFileUpload(file);
     }
+    // Lets the same file be picked again after an error
+    event.target.value = '';
   };
 
   const handleDragEnter = (e: React.DragEvent) => {
@@ -112,7 +122,7 @@ const TextInput: React.FC<TextInputProps> = ({ onTextProcessed, onError }) => {
   };
 
   return (
-    <div className="p-8 bg-black text-white">
+    <div className="p-2 sm:p-8 bg-black text-white">
       <div className="text-center mb-8">
         <h2 className="text-3xl font-light mb-2 tracking-wide">Begin Reading</h2>
         <p className="text-gray-400 font-light">Add your text to start speed reading</p>
@@ -151,7 +161,7 @@ const TextInput: React.FC<TextInputProps> = ({ onTextProcessed, onError }) => {
 
       {/* File Upload Area */}
       <div className="mb-6">
-        <label className="block text-sm font-light mb-3 text-gray-300">
+        <label htmlFor="file-input" className="block text-sm font-light mb-3 text-gray-300">
           Upload a file:
         </label>
         
@@ -165,7 +175,16 @@ const TextInput: React.FC<TextInputProps> = ({ onTextProcessed, onError }) => {
           onDragLeave={handleDragLeave}
           onDragOver={handleDragOver}
           onDrop={handleDrop}
+          role="button"
+          tabIndex={0}
+          aria-label="Upload a .txt or .md file"
           onClick={!isProcessing ? openFileDialog : undefined}
+          onKeyDown={(e) => {
+            if (!isProcessing && (e.key === 'Enter' || e.key === ' ')) {
+              e.preventDefault();
+              openFileDialog();
+            }
+          }}
         >
           <div className="flex flex-col items-center">
             <svg
@@ -191,6 +210,7 @@ const TextInput: React.FC<TextInputProps> = ({ onTextProcessed, onError }) => {
         </div>
 
         <input
+          id="file-input"
           ref={fileInputRef}
           type="file"
           accept=".txt,.md,text/plain,text/markdown"

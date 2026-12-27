@@ -1,6 +1,6 @@
 // Zustand store for FocusRead application state management
 import { create } from 'zustand';
-import { AppState, UserSettings, ProcessedText, ReadingSession, Paragraph } from '../types';
+import { AppState, UserSettings, ProcessedText, Paragraph } from '../types';
 import { ErrorHandler, FocusReadError } from '../utils/errorHandler';
 
 interface AppStore extends AppState {
@@ -21,6 +21,7 @@ interface AppStore extends AppState {
   setCurrentWordIndex: (index: number) => void;
   navigateToWord: (index: number) => void;
   navigateByWords: (count: number) => void;
+  advance: () => void;
   goToNextParagraph: () => void;
   goToPreviousParagraph: () => void;
   
@@ -28,11 +29,6 @@ interface AppStore extends AppState {
   setShowParagraphSynthesis: (show: boolean) => void;
   setCurrentParagraph: (paragraph: Paragraph | null) => void;
   resumeFromSynthesis: () => void;
-  
-  // Session Management Actions
-  createSession: (processedText: ProcessedText) => void;
-  updateSession: (updates: Partial<ReadingSession>) => void;
-  endSession: () => void;
   
   // Settings Actions
   updateUserSettings: (settings: Partial<UserSettings>) => void;
@@ -54,6 +50,7 @@ interface AppStore extends AppState {
   getCurrentParagraphInfo: () => { paragraph: Paragraph; wordInParagraph: number } | null;
   getReadingProgress: () => number;
   isAtParagraphEnd: () => boolean;
+  isAtDocumentEnd: () => boolean;
 }
 
 // Default user settings
@@ -101,7 +98,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
   showControls: true,
   showParagraphSynthesis: false,
   currentParagraph: null,
-  currentSession: null,
   userSettings: loadSettingsFromStorage(),
   currentError: null,
   isReadingMode: false,
@@ -113,14 +109,11 @@ export const useAppStore = create<AppStore>((set, get) => ({
     set({ 
       processedText: text,
       currentWordIndex: 0,
+      isPlaying: false,
       showParagraphSynthesis: false,
-      currentParagraph: null
+      currentParagraph: null,
+      currentError: null
     });
-    
-    // Create new session if text is provided
-    if (text) {
-      get().createSession(text);
-    }
   },
   
   resetText: () => set({
@@ -129,8 +122,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
     currentWordIndex: 0,
     isPlaying: false,
     showParagraphSynthesis: false,
-    currentParagraph: null,
-    currentSession: null
+    currentParagraph: null
   }),
 
   // Reading Control Actions
@@ -159,7 +151,20 @@ export const useAppStore = create<AppStore>((set, get) => ({
   
   setIsPlaying: (playing: boolean) => set({ isPlaying: playing }),
   
-  togglePlayback: () => set((state) => ({ isPlaying: !state.isPlaying })),
+  togglePlayback: () => {
+    const { isPlaying, processedText, showParagraphSynthesis } = get();
+    if (!processedText || processedText.totalWords === 0) return;
+
+    if (showParagraphSynthesis) {
+      get().resumeFromSynthesis();
+      return;
+    }
+    // Pressing play on the last word starts the text again
+    if (!isPlaying && get().isAtDocumentEnd()) {
+      get().setCurrentWordIndex(0);
+    }
+    set({ isPlaying: !isPlaying });
+  },
 
   // Navigation Actions
   setCurrentWordIndex: (index: number) => {
@@ -177,22 +182,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
       
       set({ currentWordIndex: index });
       
-      // Update session
-      if (state.currentSession) {
-        get().updateSession({ currentWordIndex: index });
-      }
-      
-      // Check if we're at a paragraph end
-      if (get().isAtParagraphEnd()) {
-        const paragraphInfo = get().getCurrentParagraphInfo();
-        if (paragraphInfo) {
-          set({ 
-            showParagraphSynthesis: true,
-            currentParagraph: paragraphInfo.paragraph,
-            isPlaying: false
-          });
-        }
-      }
     } catch (error) {
       get().handleError(error instanceof Error ? error : new Error(String(error)));
     }
@@ -203,11 +192,36 @@ export const useAppStore = create<AppStore>((set, get) => ({
   },
   
   navigateByWords: (count: number) => {
-    const state = get();
-    const newIndex = state.currentWordIndex + count;
-    get().setCurrentWordIndex(newIndex);
+    const { processedText, currentWordIndex } = get();
+    if (!processedText || processedText.totalWords === 0) return;
+
+    const last = processedText.totalWords - 1;
+    set({ showParagraphSynthesis: false, currentParagraph: null });
+    get().setCurrentWordIndex(Math.max(0, Math.min(last, currentWordIndex + count)));
   },
-  
+
+  // One tick of the reading clock. The last word of a paragraph gets its full
+  // time on screen first; the paragraph review opens on the tick after it.
+  advance: () => {
+    const { currentWordIndex, processedText } = get();
+    if (!processedText || processedText.totalWords === 0) {
+      set({ isPlaying: false });
+      return;
+    }
+
+    if (get().isAtParagraphEnd()) {
+      const info = get().getCurrentParagraphInfo();
+      set({
+        showParagraphSynthesis: true,
+        currentParagraph: info ? info.paragraph : null,
+        isPlaying: false
+      });
+      return;
+    }
+
+    get().setCurrentWordIndex(currentWordIndex + 1);
+  },
+
   goToNextParagraph: () => {
     const state = get();
     if (!state.processedText) return;
@@ -248,43 +262,15 @@ export const useAppStore = create<AppStore>((set, get) => ({
   setCurrentParagraph: (paragraph: Paragraph | null) => set({ currentParagraph: paragraph }),
   
   resumeFromSynthesis: () => {
-    set({ 
+    const finished = get().isAtDocumentEnd();
+    set({
       showParagraphSynthesis: false,
       currentParagraph: null
     });
-    
-    // Move to next paragraph
-    get().goToNextParagraph();
-  },
 
-  // Session Management Actions
-  createSession: (processedText: ProcessedText) => {
-    const session: ReadingSession = {
-      id: `session-${Date.now()}`,
-      currentWordIndex: 0,
-      totalWords: processedText.totalWords,
-      startTime: new Date(),
-      completedParagraphs: []
-    };
-    
-    set({ currentSession: session });
-  },
-  
-  updateSession: (updates: Partial<ReadingSession>) => {
-    const state = get();
-    if (state.currentSession) {
-      set({
-        currentSession: { ...state.currentSession, ...updates }
-      });
-    }
-  },
-  
-  endSession: () => {
-    const state = get();
-    if (state.currentSession) {
-      get().updateSession({ pausedTime: new Date() });
-    }
-    set({ currentSession: null });
+    if (finished) return;
+    get().goToNextParagraph();
+    set({ isPlaying: true });
   },
 
   // Settings Actions
@@ -356,7 +342,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   getReadingProgress: () => {
     const state = get();
     if (!state.processedText || state.processedText.totalWords === 0) return 0;
-    return (state.currentWordIndex / state.processedText.totalWords) * 100;
+    return ((state.currentWordIndex + 1) / state.processedText.totalWords) * 100;
   },
   
   isAtParagraphEnd: () => {
@@ -367,5 +353,10 @@ export const useAppStore = create<AppStore>((set, get) => ({
     if (!paragraphInfo) return false;
     
     return state.currentWordIndex === paragraphInfo.paragraph.endWordIndex;
+  },
+
+  isAtDocumentEnd: () => {
+    const { processedText, currentWordIndex } = get();
+    return !!processedText && currentWordIndex >= processedText.totalWords - 1;
   }
 }));

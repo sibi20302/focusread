@@ -1,101 +1,53 @@
-# FocusRead - Speed Reading Application
+# FocusRead
 
-A React-based speed reading application that presents text one word at a time using an anchored-letter display technique to eliminate eye movement and increase reading speed while maintaining comprehension.
+Reads your text to you one word at a time, with one red letter that never moves. Your eyes stay still and the words come to them.
 
-## Features
+Paste text or open a `.txt` or `.md` file. It all runs in the browser: the text is never uploaded, and only your chosen speed is saved.
 
-- **Anchored-Letter Display**: Words are displayed with a fixed anchor point (30-40% into the word) highlighted in red
-- **Configurable Speed**: Reading speeds from 150-800 WPM with precise timing control
-- **Multiple Input Methods**: Support for pasted text, .txt files, and .md files
-- **Paragraph Synthesis**: Automatic pauses at paragraph boundaries for comprehension
-- **Keyboard Controls**: Spacebar for play/pause, arrow keys for navigation
-- **Session Persistence**: Save reading progress and preferences to local storage
-- **High Contrast Design**: Black background with white text for optimal readability
+## Run it
 
-## Technology Stack
+Needs Node.js 22 or newer.
 
-- **React 18** with TypeScript for the UI framework
-- **Vite** for fast development and building
-- **Tailwind CSS** for styling with custom focus-reading color scheme
-- **Zustand** for lightweight state management
-- **Vitest** for unit testing
-- **fast-check** for property-based testing
-
-## Getting Started
-
-### Prerequisites
-
-- Node.js (version 18 or higher)
-- npm or yarn package manager
-
-### Installation
-
-1. Clone the repository
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-
-### Development
-
-Start the development server:
 ```bash
+npm install
 npm run dev
 ```
 
-Run tests:
-```bash
-npm run test
-```
+## Controls
 
-Run tests with UI:
-```bash
-npm run test:ui
-```
+| Action | Keyboard | Mouse or touch |
+|---|---|---|
+| Play or pause | Space | Play button; click or tap the word to pause |
+| Back or forward 5 words | Left / Right arrow | « and » |
+| Speed, 150 to 800 words a minute | Arrows on the slider | Slider |
 
-Build for production:
+At the end of each paragraph it stops and shows the whole paragraph, so you can check you took it in before carrying on.
+
+## Three decisions worth explaining
+
+**The red letter is held in place by layout, not by measuring.** The letters on each side of it get equal width, so it stays in the centre for any word, font or screen. Long words shrink to fit a phone.
+
+**The clock carries leftover time forward.** Screens only redraw about 60 times a second. Restarting the timer on every word lost a few milliseconds each time, so a setting of 800 words a minute really ran at about 719. It now measures 800.
+
+**One function decides what a word is.** Word order and paragraph ends are both counted with it, so they can't disagree. It keeps accents, curly apostrophes, decimals, prices and emoji whole.
+
+## What it doesn't do
+
+- It doesn't claim to make you read faster with the same understanding. Research on this style of display generally finds that understanding drops as speed goes up. Nobody has tested comprehension with this app yet.
+- It doesn't remember your place in a text after you close the tab.
+- It doesn't split languages written without spaces, such as Chinese or Japanese, into words.
+- It doesn't open PDF or Word files.
+
+## Tests
+
 ```bash
+npm test
+npm run lint
 npm run build
 ```
 
-## Project Structure
+The tests in `src/App.test.tsx` drive the real app with nothing mocked. `src/utils/tokenize.test.ts` also feeds in random text to check that words and paragraph ends always agree.
 
-```
-src/
-├── components/          # React components
-│   ├── TextInput.tsx   # Text input and file upload
-│   ├── WordDisplay.tsx # Main word display area
-│   └── Controls.tsx    # Playback controls
-├── services/           # Core business logic
-│   ├── TextProcessor.ts    # Text parsing and preprocessing
-│   ├── DisplayEngine.ts   # Word rendering and positioning
-│   ├── SpeedController.ts  # Timing and playback control
-│   └── SessionManager.ts  # Progress and settings persistence
-├── store/              # Zustand state management
-├── types/              # TypeScript type definitions
-└── test/               # Test utilities and setup
-```
+## How it was built
 
-## Usage
-
-1. **Input Text**: Paste text directly or upload a .txt/.md file
-2. **Adjust Speed**: Use the speed slider to set your preferred WPM (150-800)
-3. **Start Reading**: Press spacebar or click play to begin
-4. **Navigate**: Use left/right arrow keys to skip backward/forward by 5 words
-5. **Synthesis Stops**: The app automatically pauses at paragraph boundaries for comprehension
-
-## Keyboard Shortcuts
-
-- **Spacebar**: Play/Pause toggle
-- **Left Arrow**: Rewind 5 words
-- **Right Arrow**: Skip forward 5 words
-
-## Development Status
-
-This project is currently under development. The following tasks are planned:
-
-- [x] Project Setup and Core Infrastructure
-- [ ] Text Processing Service Implementation
-- [ ] Word and Anchor Position Logic
-- [ ] Display Engine and Visual Rendering
-- [ ] Speed 
+Written with AI coding tools. `.kiro/specs` holds the original spec; a few parts listed there, such as saved sessions, were left out. Built with React, TypeScript, Zustand, Tailwind and Vite.

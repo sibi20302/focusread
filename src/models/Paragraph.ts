@@ -1,3 +1,5 @@
+import { tokenize } from '../utils/tokenize';
+
 /**
  * Paragraph class - represents a paragraph with word range tracking
  * Implements the core Paragraph data model for the FocusRead system
@@ -112,8 +114,7 @@ export class Paragraph {
     const normalizedText = text.trim();
     
     // Count words in the text using the same logic as TextProcessor
-    const wordMatches = normalizedText.match(/\b[\w''-]+\b/g);
-    const wordCount = wordMatches ? wordMatches.length : 0;
+    const wordCount = tokenize(normalizedText).length;
     
     // Handle empty text case
     if (wordCount === 0) {

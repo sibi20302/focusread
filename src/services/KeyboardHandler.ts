@@ -4,12 +4,11 @@ export interface KeyboardHandlerConfig {
   onPlayPause?: () => void;
   onNavigateBackward?: (wordCount: number) => void;
   onNavigateForward?: (wordCount: number) => void;
-  onSpeedChange?: (wpm: number) => void;
 }
 
 export class KeyboardHandler {
   private config: KeyboardHandlerConfig;
-  private isEnabled: boolean = true;
+  private isEnabled: boolean = false;
   private boundHandleKeyDown: (event: KeyboardEvent) => void;
 
   constructor(config: KeyboardHandlerConfig = {}) {
@@ -54,7 +53,14 @@ export class KeyboardHandler {
     }
 
     // Skip if user is typing in an input field
-    if (this.isInputElement(event.target)) {
+    const onSlider = event.target instanceof HTMLInputElement && event.target.type === 'range';
+    if (this.isInputElement(event.target) && !(onSlider && event.code === 'Space')) {
+      return;
+    }
+
+    // A key held down would otherwise flick play/pause on and off
+    if (event.repeat && event.code === 'Space') {
+      event.preventDefault();
       return;
     }
 
@@ -76,25 +82,6 @@ export class KeyboardHandler {
         event.preventDefault();
         event.stopPropagation();
         this.handleNavigateForward();
-        break;
-
-      // Optional: Speed control shortcuts
-      case 'Minus':
-      case 'NumpadSubtract':
-        if (event.ctrlKey || event.metaKey) {
-          event.preventDefault();
-          event.stopPropagation();
-          this.handleSpeedDecrease();
-        }
-        break;
-
-      case 'Equal':
-      case 'NumpadAdd':
-        if (event.ctrlKey || event.metaKey) {
-          event.preventDefault();
-          event.stopPropagation();
-          this.handleSpeedIncrease();
-        }
         break;
 
       default:
@@ -161,22 +148,6 @@ export class KeyboardHandler {
     if (this.config.onNavigateForward) {
       this.config.onNavigateForward(5);
     }
-  }
-
-  /**
-   * Handle speed decrease (optional feature)
-   */
-  private handleSpeedDecrease(): void {
-    // This could be implemented to decrease speed by 25 WPM
-    // For now, we'll leave it as a placeholder
-  }
-
-  /**
-   * Handle speed increase (optional feature)
-   */
-  private handleSpeedIncrease(): void {
-    // This could be implemented to increase speed by 25 WPM
-    // For now, we'll leave it as a placeholder
   }
 
   /**

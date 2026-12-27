@@ -9,7 +9,7 @@ export interface ErrorInfo {
   userMessage: string;
   severity: 'low' | 'medium' | 'high' | 'critical';
   recoverable: boolean;
-  context?: Record<string, any>;
+  context?: Record<string, unknown>;
 }
 
 export class FocusReadError extends Error {
@@ -17,7 +17,7 @@ export class FocusReadError extends Error {
   public readonly userMessage: string;
   public readonly severity: 'low' | 'medium' | 'high' | 'critical';
   public readonly recoverable: boolean;
-  public readonly context?: Record<string, any>;
+  public readonly context?: Record<string, unknown>;
 
   constructor(info: ErrorInfo) {
     super(info.message);
@@ -46,7 +46,7 @@ export class ErrorHandler {
   /**
    * Handle an error with appropriate logging and user notification
    */
-  handleError(error: Error | FocusReadError, context?: Record<string, any>): FocusReadError {
+  handleError(error: Error | FocusReadError, context?: Record<string, unknown>): FocusReadError {
     let focusReadError: FocusReadError;
 
     if (error instanceof FocusReadError) {
@@ -91,7 +91,7 @@ export class ErrorHandler {
   /**
    * Create specific error types for common scenarios
    */
-  static createTextProcessingError(originalError: Error, context?: Record<string, any>): FocusReadError {
+  static createTextProcessingError(originalError: Error, context?: Record<string, unknown>): FocusReadError {
     return new FocusReadError({
       code: 'TEXT_PROCESSING_ERROR',
       message: `Text processing failed: ${originalError.message}`,
@@ -171,7 +171,7 @@ export class ErrorHandler {
   /**
    * Convert a generic error to a FocusReadError
    */
-  private convertToFocusReadError(error: Error, context?: Record<string, any>): FocusReadError {
+  private convertToFocusReadError(error: Error, context?: Record<string, unknown>): FocusReadError {
     // Try to categorize the error based on its message or type
     const message = error.message.toLowerCase();
 

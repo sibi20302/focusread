@@ -92,7 +92,7 @@ describe('ProcessedText Integration', () => {
       expect(stats.totalWords).toBe(8);
       expect(stats.totalParagraphs).toBe(1);
       expect(stats.longestWord).toBe('extraordinary');
-      expect(stats.shortestWord).toBe('with'); // or another short word
+      expect(stats.shortestWord).toHaveLength(4); // 'text' and 'with' tie
     });
 
     it('should handle slicing correctly', () => {

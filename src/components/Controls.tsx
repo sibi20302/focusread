@@ -18,7 +18,7 @@ const Controls: React.FC<ControlsProps> = ({
     currentSpeed, 
     processedText, 
     currentWordIndex,
-    setIsPlaying,
+    togglePlayback,
     setCurrentSpeed,
     getReadingProgress
   } = useAppStore();
@@ -37,8 +37,8 @@ const Controls: React.FC<ControlsProps> = ({
     } else {
       speedController.play();
     }
-    setIsPlaying(!isPlaying);
-  }, [isPlaying, speedController, setIsPlaying]);
+    togglePlayback();
+  }, [isPlaying, speedController, togglePlayback]);
 
   // Handle speed changes
   const handleSpeedChange = useCallback((newSpeed: number) => {
@@ -109,6 +109,7 @@ const Controls: React.FC<ControlsProps> = ({
                 }
               `}
               title="Rewind 5 words (Left Arrow)"
+              aria-label="Rewind 5 words"
             >
               <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
                 <path fillRule="evenodd" d="M15.707 15.707a1 1 0 01-1.414 0l-5-5a1 1 0 010-1.414l5-5a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 010 1.414zm-6 0a1 1 0 01-1.414 0l-5-5a1 1 0 010-1.414l5-5a1 1 0 011.414 1.414L5.414 10l4.293 4.293a1 1 0 010 1.414z" clipRule="evenodd" />
@@ -150,6 +151,7 @@ const Controls: React.FC<ControlsProps> = ({
                 }
               `}
               title="Skip 5 words (Right Arrow)"
+              aria-label="Skip 5 words"
             >
               <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
                 <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0l5 5a1 1 0 010 1.414l-5 5a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414zm6 0a1 1 0 011.414 0l5 5a1 1 0 010 1.414l-5 5a1 1 0 01-1.414-1.414L14.586 10l-4.293-4.293a1 1 0 010-1.414z" clipRule="evenodd" />
@@ -171,6 +173,7 @@ const Controls: React.FC<ControlsProps> = ({
           <div className="max-w-xs mx-auto">
             <input
               type="range"
+              aria-label="Reading speed in words per minute"
               min={150}
               max={800}
               step="25"
@@ -181,10 +184,9 @@ const Controls: React.FC<ControlsProps> = ({
             />
             
             {/* Speed markers */}
-            <div className="flex justify-between text-xs text-gray-600 mt-1 font-light">
+            <div className="flex justify-between text-xs text-gray-400 mt-1 font-light">
               <span>150</span>
-              <span>300</span>
-              <span>500</span>
+              <span>475</span>
               <span>800</span>
             </div>
           </div>

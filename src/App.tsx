@@ -1,16 +1,15 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import TextInput from './components/TextInput';
 import WordDisplay from './components/WordDisplay';
 import Controls from './components/Controls';
 import { useAppStore } from './store';
-import { useGlobalKeyboardShortcuts } from './hooks';
+import { useGlobalKeyboardShortcuts, useReadingClock } from './hooks';
 import { SpeedController } from './services/SpeedController';
-import { SessionManager } from './services/SessionManager';
-import { DisplayEngine } from './services/DisplayEngine';
-import { ErrorHandler, FocusReadError } from './utils/errorHandler';
+import { FocusReadError } from './utils/errorHandler';
+
+const HIDE_OVERLAY_AFTER_MS = 2000;
 
 function App() {
-  // Get state and actions from store
   const {
     processedText,
     isPlaying,
@@ -20,253 +19,73 @@ function App() {
     currentParagraph,
     currentError,
     isReadingMode,
-    setProcessedText,
-    setOriginalText,
     resetText,
-    setIsPlaying,
-    setCurrentWordIndex,
+    togglePlayback,
     navigateByWords,
     resumeFromSynthesis,
-    loadUserSettings,
     clearError,
     handleError,
-    setReadingMode
+    setReadingMode,
+    isAtDocumentEnd
   } = useAppStore();
 
-  // Service instances
-  const speedControllerRef = useRef<SpeedController | null>(null);
-  const sessionManagerRef = useRef<SessionManager | null>(null);
-  const displayEngineRef = useRef<DisplayEngine | null>(null);
-  const animationFrameRef = useRef<number | null>(null);
-  
-  // UI state for fade effects
-  const [showUI, setShowUI] = useState(true);
-  const [mouseActivity, setMouseActivity] = useState(false);
-  const fadeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
-  // Initialize services
-  useEffect(() => {
-    if (!speedControllerRef.current) {
-      speedControllerRef.current = new SpeedController();
-      speedControllerRef.current.setSpeed(currentSpeed);
-    }
-    
-    if (!sessionManagerRef.current) {
-      sessionManagerRef.current = new SessionManager();
-    }
-
-    if (!displayEngineRef.current) {
-      displayEngineRef.current = new DisplayEngine();
-    }
-
-    // Load user settings on app start
-    loadUserSettings();
-
-    return () => {
-      if (animationFrameRef.current) {
-        cancelAnimationFrame(animationFrameRef.current);
-      }
-    };
-  }, [currentSpeed, loadUserSettings]);
-
-  // Auto-enter reading mode when playing starts
-  useEffect(() => {
-    if (isPlaying && processedText && !showParagraphSynthesis) {
-      setReadingMode(true);
-      setShowUI(false);
-    } else if (!isPlaying) {
-      setReadingMode(false);
-      setShowUI(true);
-    }
-  }, [isPlaying, processedText, showParagraphSynthesis, setReadingMode]);
-
-  // Handle mouse movement for UI fade in reading mode
-  useEffect(() => {
-    const handleMouseMove = () => {
-      if (isReadingMode && isPlaying) {
-        setMouseActivity(true);
-        setShowUI(true);
-        
-        // Clear existing timeout
-        if (fadeTimeoutRef.current) {
-          clearTimeout(fadeTimeoutRef.current);
-        }
-        
-        // Set new timeout to fade UI
-        fadeTimeoutRef.current = setTimeout(() => {
-          setShowUI(false);
-          setMouseActivity(false);
-        }, 2000);
-      }
-    };
-
-    const handleMouseStop = () => {
-      if (isReadingMode && isPlaying) {
-        // Immediate fade when mouse stops moving
-        if (fadeTimeoutRef.current) {
-          clearTimeout(fadeTimeoutRef.current);
-        }
-        fadeTimeoutRef.current = setTimeout(() => {
-          setShowUI(false);
-          setMouseActivity(false);
-        }, 1000);
-      }
-    };
-
-    if (isReadingMode) {
-      document.addEventListener('mousemove', handleMouseMove);
-      document.addEventListener('mouseleave', handleMouseStop);
-    }
-
-    return () => {
-      document.removeEventListener('mousemove', handleMouseMove);
-      document.removeEventListener('mouseleave', handleMouseStop);
-      if (fadeTimeoutRef.current) {
-        clearTimeout(fadeTimeoutRef.current);
-      }
-    };
-  }, [isReadingMode, isPlaying]);
-
-  // Set up global keyboard shortcuts
-  const { enableKeyboardShortcuts, disableKeyboardShortcuts, isKeyboardEnabled } = useGlobalKeyboardShortcuts({
-    speedController: speedControllerRef.current!,
-    sessionManager: sessionManagerRef.current!,
-    onNavigate: (direction, wordCount) => {
-      const count = direction === 'forward' ? wordCount : -wordCount;
-      navigateByWords(count);
-    }
+  const [speedController] = useState(() => {
+    const controller = new SpeedController();
+    controller.setSpeed(useAppStore.getState().currentSpeed);
+    return controller;
   });
+  const [showOverlay, setShowOverlay] = useState(false);
 
-  // Handle space key for reading experience (prevent page scroll)
+  useGlobalKeyboardShortcuts();
+  useReadingClock();
+
+  // Playing hides everything but the word
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      // Only handle space key in reading contexts
-      if (event.code === 'Space' && processedText) {
-        // Skip if user is typing in an input field
-        const target = event.target as Element;
-        const isInputElement = target && (
-          target.tagName.toLowerCase() === 'input' ||
-          target.tagName.toLowerCase() === 'textarea' ||
-          target.tagName.toLowerCase() === 'select' ||
-          target.getAttribute('contenteditable') === 'true'
-        );
-        
-        if (!isInputElement) {
-          event.preventDefault();
-          event.stopPropagation();
-          
-          // Handle space key based on current state
-          if (showParagraphSynthesis) {
-            // Continue from paragraph synthesis
-            resumeFromSynthesis();
-          } else {
-            // Toggle play/pause
-            if (isPlaying) {
-              speedControllerRef.current?.pause();
-              setIsPlaying(false);
-            } else {
-              speedControllerRef.current?.play();
-              setIsPlaying(true);
-            }
-          }
-        }
-      }
+    setReadingMode(isPlaying);
+    if (!isPlaying) setShowOverlay(false);
+  }, [isPlaying, setReadingMode]);
+
+  // Moving the mouse while reading brings the speed and progress back briefly
+  useEffect(() => {
+    if (!isReadingMode) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const onMouseMove = () => {
+      setShowOverlay(true);
+      clearTimeout(timer);
+      timer = setTimeout(() => setShowOverlay(false), HIDE_OVERLAY_AFTER_MS);
     };
 
-    document.addEventListener('keydown', handleKeyDown, true);
-    return () => document.removeEventListener('keydown', handleKeyDown, true);
-  }, [processedText, showParagraphSynthesis, isPlaying, resumeFromSynthesis, setIsPlaying]);
-
-  // Reading animation loop using requestAnimationFrame
-  useEffect(() => {
-    if (!isPlaying || !processedText || showParagraphSynthesis) {
-      if (animationFrameRef.current) {
-        cancelAnimationFrame(animationFrameRef.current);
-        animationFrameRef.current = null;
-      }
-      return;
-    }
-
-    let lastWordTime = performance.now();
-
-    const animate = (currentTime: number) => {
-      const state = useAppStore.getState();
-      const interval = speedControllerRef.current?.getInterval() || 200;
-      
-      if (currentTime - lastWordTime >= interval) {
-        if (state.currentWordIndex < state.processedText!.totalWords - 1) {
-          setCurrentWordIndex(state.currentWordIndex + 1);
-          lastWordTime = currentTime;
-        } else {
-          // End of document reached
-          setIsPlaying(false);
-          return;
-        }
-      }
-      
-      // Continue animation if still playing
-      if (state.isPlaying && !state.showParagraphSynthesis) {
-        animationFrameRef.current = requestAnimationFrame(animate);
-      }
-    };
-
-    animationFrameRef.current = requestAnimationFrame(animate);
-
+    document.addEventListener('mousemove', onMouseMove);
     return () => {
-      if (animationFrameRef.current) {
-        cancelAnimationFrame(animationFrameRef.current);
-        animationFrameRef.current = null;
-      }
+      document.removeEventListener('mousemove', onMouseMove);
+      clearTimeout(timer);
     };
-  }, [isPlaying, processedText, showParagraphSynthesis, setCurrentWordIndex, setIsPlaying]);
-
-  // Update speed controller when speed changes
-  useEffect(() => {
-    if (speedControllerRef.current) {
-      speedControllerRef.current.setSpeed(currentSpeed);
-    }
-  }, [currentSpeed]);
-
-  const handleTextProcessed = (processed: any) => {
-    try {
-      setOriginalText(processed.originalText || '');
-      setProcessedText(processed);
-      clearError();
-    } catch (error) {
-      handleError(error instanceof Error ? error : new Error('Failed to process text'));
-    }
-  };
-
-  const handleTextError = (errorMessage: string) => {
-    handleError(new Error(errorMessage));
-  };
+  }, [isReadingMode]);
 
   const handleReset = () => {
-    try {
-      resetText();
-      setIsPlaying(false);
-      setReadingMode(false);
-      clearError();
-    } catch (error) {
-      handleError(error instanceof Error ? error : new Error('Failed to reset application'));
-    }
+    resetText();
+    clearError();
   };
 
   const handleNavigation = (direction: 'forward' | 'backward', wordCount: number) => {
-    const count = direction === 'forward' ? wordCount : -wordCount;
-    navigateByWords(count);
+    navigateByWords(direction === 'forward' ? wordCount : -wordCount);
   };
 
   // Reading Mode: Pure focus on the word
   if (isReadingMode && processedText && !showParagraphSynthesis) {
     return (
-      <div className="fixed inset-0 bg-black flex items-center justify-center overflow-hidden">
+      <div
+        className="fixed inset-0 bg-black flex items-center justify-center overflow-hidden"
+        // Phones have no Space bar, so a tap pauses
+        onClick={togglePlayback}
+      >
         {/* Pure Word Display - Perfectly Centered */}
         <WordDisplay />
         
         {/* Subtle UI Overlay - Only visible on mouse movement */}
-        <div className={`fixed inset-0 pointer-events-none transition-opacity duration-1000 ${
-          showUI ? 'opacity-10' : 'opacity-0'
+        <div className={`fixed inset-0 pointer-events-none transition-opacity duration-500 ${
+          showOverlay ? 'opacity-100' : 'opacity-0'
         }`}>
           {/* Minimal Progress Indicator - Top */}
           <div className="absolute top-0 left-0 right-0 h-0.5 bg-gray-900">
@@ -287,8 +106,8 @@ function App() {
           </div>
           
           {/* Exit Reading Mode Hint - Top Left */}
-          <div className="absolute top-2 left-2 text-gray-500 text-xs opacity-40">
-            Space to pause
+          <div className="absolute top-2 left-2 text-white text-xs opacity-60">
+            Space or tap to pause
           </div>
         </div>
       </div>
@@ -299,16 +118,16 @@ function App() {
     <div className="h-screen bg-black text-white flex flex-col overflow-hidden">
       {/* Header - Hidden in reading mode */}
       {!isReadingMode && (
-        <div className="bg-black border-b border-gray-800 px-6 py-3 flex-shrink-0">
+        <div className="bg-black border-b border-gray-800 px-4 sm:px-6 py-3 flex-shrink-0">
           <div className="max-w-6xl mx-auto flex justify-between items-center">
             <div>
               <h1 className="text-xl font-light tracking-wide">FocusRead</h1>
-              <p className="text-xs text-gray-500 font-light">Speed Reading</p>
+              <p className="text-xs text-gray-400 font-light">Speed Reading</p>
             </div>
             
             {processedText && (
               <div className="flex items-center space-x-4">
-                <div className="text-xs text-gray-400 space-x-3">
+                <div className="hidden sm:block text-xs text-gray-400 space-x-3">
                   <span className="inline-block">
                     <kbd className="px-1.5 py-0.5 bg-gray-900 rounded text-xs border border-gray-700">Space</kbd> Play/Pause
                   </span>
@@ -372,11 +191,18 @@ function App() {
 
         {!processedText ? (
           /* Text Input Phase */
-          <div className="flex-1 flex items-center justify-center p-6 min-h-0">
-            <div className="w-full max-w-2xl">
-              <TextInput 
-                onTextProcessed={handleTextProcessed}
-                onError={handleTextError}
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
+            <div className="w-full max-w-2xl mx-auto">
+              <TextInput
+                onError={(message) => handleError(
+                  new FocusReadError({
+                    code: 'INPUT_ERROR',
+                    message,
+                    userMessage: message,
+                    severity: 'medium',
+                    recoverable: true
+                  })
+                )}
               />
             </div>
           </div>
@@ -392,7 +218,7 @@ function App() {
             {!isReadingMode && (
               <div className="flex-shrink-0">
                 <Controls
-                  speedController={speedControllerRef.current!}
+                  speedController={speedController}
                   onNavigate={handleNavigation}
                 />
               </div>
@@ -403,10 +229,10 @@ function App() {
         {/* Paragraph Synthesis Overlay - Full screen overlay */}
         {showParagraphSynthesis && currentParagraph && (
           <div className="fixed inset-0 bg-black flex items-center justify-center z-50">
-            <div className="max-w-4xl mx-auto p-12 text-center">
+            <div className="max-w-4xl mx-auto p-6 sm:p-12 text-center">
               <div className="mb-12">
                 <h2 className="text-3xl font-light text-white mb-4 tracking-wide">
-                  Paragraph Complete
+                  {isAtDocumentEnd() ? 'Finished' : 'Paragraph Complete'}
                 </h2>
                 <p className="text-gray-400 font-light">
                   Take a moment to process what you've read
@@ -424,10 +250,10 @@ function App() {
                   onClick={resumeFromSynthesis}
                   className="px-8 py-4 bg-white text-black rounded font-medium text-lg hover:bg-gray-100 transition-colors"
                 >
-                  Continue
+                  {isAtDocumentEnd() ? 'Back to text' : 'Continue'}
                 </button>
-                <p className="text-sm text-gray-500 mt-4 font-light">
-                  Press Space to continue
+                <p className="text-sm text-gray-400 mt-4 font-light">
+                  {isAtDocumentEnd() ? 'Press Space to go back' : 'Press Space to continue'}
                 </p>
               </div>
             </div>

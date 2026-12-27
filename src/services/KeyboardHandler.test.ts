@@ -1,13 +1,13 @@
 // KeyboardHandler service tests
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from 'vitest';
 import { KeyboardHandler } from './KeyboardHandler';
 
 describe('KeyboardHandler', () => {
   let keyboardHandler: KeyboardHandler;
   let mockCallbacks: {
-    onPlayPause: ReturnType<typeof vi.fn>;
-    onNavigateBackward: ReturnType<typeof vi.fn>;
-    onNavigateForward: ReturnType<typeof vi.fn>;
+    onPlayPause: Mock<() => void>;
+    onNavigateBackward: Mock<(count: number) => void>;
+    onNavigateForward: Mock<(count: number) => void>;
   };
 
   beforeEach(() => {

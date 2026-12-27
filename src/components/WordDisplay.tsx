@@ -1,232 +1,88 @@
 /**
- * WordDisplay component - True focus-first word rendering
- * 
- * The word is THE product. Everything else fades away.
- * Anchor letter is optically centered, not the word.
- * Zero motion - words hard-replace with no animation.
- * 
- * Requirements: 2.1, 2.3, 2.4, 2.5, 2.6, 4.2
+ * Shows one word with its anchor letter pinned to the centre of the screen.
+ * The parts either side of the anchor take equal width, so the anchor cannot
+ * move, whatever the word, font or window size.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import { useAppStore } from '../store';
+import { splitAtAnchor } from '../utils/tokenize';
+
+// Rough width of the longer side of the word in em, used to shrink long words
+// so they fit a phone instead of running off the edge.
+const charWidth = (char: string) => {
+  if (char.charCodeAt(0) > 0x2e7f) return 1.2; // CJK and emoji
+  return /[MWmw@%]/.test(char) ? 1.05 : 0.66;
+};
+const sideWidth = (side: string) =>
+  Array.from(side).reduce((total, char) => total + charWidth(char), 0);
 
 const WordDisplay: React.FC = () => {
-  const displayRef = useRef<HTMLDivElement>(null);
-  const wordRef = useRef<HTMLDivElement>(null);
-  const [charWidth, setCharWidth] = useState(0);
-  
-  // Get state from store
   const {
     processedText,
     currentWordIndex,
     isPlaying,
     showParagraphSynthesis,
-    userSettings,
-    getCurrentWord,
     isReadingMode
   } = useAppStore();
 
-  // Get current word for display
-  const currentWordText = getCurrentWord();
+  const word = processedText?.words[currentWordIndex];
+  const showWord = word && !showParagraphSynthesis;
+  const [before, anchor, after] = word ? splitAtAnchor(word.text, word.anchorIndex) : ['', '', ''];
 
-  // Calculate proper content-sized font (not UI-sized)
-  const getFontSize = () => {
-    if (isReadingMode) {
-      // True content sizing: minimum 96px, scales with viewport
-      return `clamp(96px, 12vw, 160px)`;
-    } else {
-      // Normal mode: still large but not overwhelming
-      return `clamp(48px, 8vw, 96px)`;
-    }
-  };
-
-  // Measure character width for anchor positioning
-  useEffect(() => {
-    if (wordRef.current && currentWordText) {
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        // Use the same font as the display - extract numeric value from clamp
-        const fontSize = isReadingMode ? 128 : 72; // Use average of clamp range
-        ctx.font = `${fontSize}px system-ui, -apple-system, sans-serif`;
-        const metrics = ctx.measureText('M'); // Use 'M' as average character width
-        setCharWidth(metrics.width);
-      }
-    }
-  }, [currentWordText, isReadingMode, userSettings.fontSize]);
-
-  // Calculate anchor offset to center the anchor letter
-  const getAnchorOffset = () => {
-    if (!processedText || !currentWordText || !charWidth) return 0;
-    
-    const word = processedText.words[currentWordIndex];
-    if (!word) return 0;
-    
-    // Calculate precise character positions
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return 0;
-    
-    const fontSize = isReadingMode ? 128 : 72;
-    ctx.font = `${fontSize}px system-ui, -apple-system, sans-serif`;
-    
-    // Measure text up to anchor position
-    const preAnchorText = word.text.substring(0, word.anchorIndex);
-    const preAnchorWidth = ctx.measureText(preAnchorText).width;
-    
-    // Measure anchor character
-    const anchorChar = word.text[word.anchorIndex];
-    const anchorWidth = ctx.measureText(anchorChar).width;
-    
-    // Calculate anchor center position
-    const anchorCenter = preAnchorWidth + (anchorWidth / 2);
-    
-    // Calculate word center
-    const totalWordWidth = ctx.measureText(word.text).width;
-    const wordCenter = totalWordWidth / 2;
-    
-    // Return offset to center the anchor letter
-    return wordCenter - anchorCenter;
-  };
+  const baseSize = isReadingMode ? 'clamp(56px, 12vw, 160px)' : 'clamp(44px, 8vw, 96px)';
+  const widest = Math.max(sideWidth(before), sideWidth(after)) + 0.5;
+  const fontSize = `min(${baseSize}, calc((50vw - 12px) / ${widest.toFixed(2)}))`;
 
   return (
-    <div className={`word-display-container w-full h-full flex flex-col ${
-      isReadingMode ? 'fixed inset-0' : 'relative'
-    }`}>
-      {/* Main display area - Full viewport, perfectly centered */}
+    <div className={`w-full h-full flex flex-col ${isReadingMode ? 'fixed inset-0' : 'relative'}`}>
       <div
-        ref={displayRef}
-        className="word-display-area bg-black text-white font-light overflow-hidden relative"
-        style={{ 
-          height: '100%',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontSize: getFontSize(),
-          fontFamily: 'system-ui, -apple-system, sans-serif',
-          letterSpacing: '0.02em'
-        }}
+        className="bg-black text-white font-light overflow-hidden relative flex-1 min-h-0 flex items-center justify-center"
+        style={{ fontFamily: 'system-ui, -apple-system, sans-serif' }}
         role="main"
         aria-label="Word display area"
-        aria-live="polite"
+        // Announcing hundreds of words a minute would bury a screen reader
+        aria-live={isPlaying ? 'off' : 'polite'}
         aria-atomic="true"
       >
-        {/* Fixed Anchor Guide Lines - Always visible and stationary */}
-        {processedText && currentWordText && !showParagraphSynthesis && (
+        {showWord && (
           <>
-            {/* Top guide line */}
-            <div 
-              className="absolute bg-white opacity-25"
-              style={{
-                left: '50%',
-                top: '45%',
-                width: '32px',
-                height: '1px',
-                transform: 'translateX(-50%)',
-                pointerEvents: 'none'
-              }}
-            />
-            
-            {/* Bottom guide line */}
-            <div 
-              className="absolute bg-white opacity-25"
-              style={{
-                left: '50%',
-                top: '55%',
-                width: '32px',
-                height: '1px',
-                transform: 'translateX(-50%)',
-                pointerEvents: 'none'
-              }}
-            />
+            <div className="absolute left-1/2 -translate-x-1/2 w-8 h-px bg-white opacity-25" style={{ top: 'calc(50% - 5rem)' }} />
+            <div className="absolute left-1/2 -translate-x-1/2 w-8 h-px bg-white opacity-25" style={{ top: 'calc(50% + 5rem)' }} />
+            <div
+              className="current-word select-none leading-none whitespace-nowrap w-full flex items-baseline"
+              style={{ fontSize }}
+              data-testid="current-word"
+            >
+              <span className="flex-1 basis-0 min-w-0 text-right">{before}</span>
+              <span className="text-red-500 font-medium" data-testid="anchor">{anchor}</span>
+              <span className="flex-1 basis-0 min-w-0">{after}</span>
+            </div>
           </>
         )}
 
-        {/* The Word - Anchor letter optically centered, NO TRANSITIONS */}
-        {processedText && currentWordText && !showParagraphSynthesis && (
-          <div 
-            ref={wordRef}
-            className="word-container select-none"
-            style={{
-              transform: `translateX(${getAnchorOffset()}px)`,
-              // NO TRANSITIONS - immediate replacement
-            }}
-          >
-            <div className="current-word leading-none whitespace-nowrap">
-              {(() => {
-                const word = processedText.words[currentWordIndex];
-                if (!word) return currentWordText;
-                
-                const preAnchor = word.text.substring(0, word.anchorIndex);
-                const anchor = word.text[word.anchorIndex];
-                const postAnchor = word.text.substring(word.anchorIndex + 1);
-                
-                return (
-                  <>
-                    <span className="text-white opacity-95">{preAnchor}</span>
-                    <span className="text-red-500 font-medium">{anchor}</span>
-                    <span className="text-white opacity-95">{postAnchor}</span>
-                  </>
-                );
-              })()}
-            </div>
-          </div>
-        )}
+        {!processedText && <div className="text-gray-400 text-2xl font-light">Load text to begin</div>}
 
-        {/* Default state when no text is loaded */}
-        {!processedText && (
-          <div className="text-gray-500 text-center select-none">
-            <div className="text-6xl font-light mb-8 opacity-60">Ready</div>
-            <div className="text-2xl font-light opacity-40">
-              Load text to begin
-            </div>
-          </div>
-        )}
-
-        {/* Paused state - minimal hint */}
         {processedText && !isPlaying && !showParagraphSynthesis && !isReadingMode && (
-          <div className="absolute bottom-12 left-1/2 transform -translate-x-1/2">
-            <div className="text-gray-500 text-lg font-light opacity-50 text-center">
-              Press Space to continue
-            </div>
+          <div className="absolute bottom-6 inset-x-0 text-gray-400 text-base font-light text-center">
+            Press Space or Play to read
           </div>
         )}
       </div>
 
-      {/* Progress bar - Only visible when not in reading mode */}
       {processedText && !isReadingMode && (
-        <div className="progress-bar bg-gray-900 h-1 relative flex-shrink-0">
-          <div
-            className="progress-fill bg-red-500 h-full"
-            style={{
-              width: `${((currentWordIndex + 1) / processedText.totalWords) * 100}%`,
-              // NO TRANSITIONS on progress bar either
-            }}
-            role="progressbar"
-            aria-valuenow={currentWordIndex + 1}
-            aria-valuemin={0}
-            aria-valuemax={processedText.totalWords}
-            aria-label={`Reading progress: ${currentWordIndex + 1} of ${processedText.totalWords} words`}
-          />
-        </div>
-      )}
-
-      {/* Status bar - Only visible when not in reading mode */}
-      {processedText && !isReadingMode && (
-        <div className="status-bar bg-black border-t border-gray-800 text-white text-sm px-6 py-2 flex justify-between items-center flex-shrink-0">
-          <div className="reading-status flex items-center space-x-4">
-            <div className="flex items-center space-x-2">
-              <span className={`status-indicator w-2 h-2 rounded-full ${
-                isPlaying ? 'bg-green-500' : 'bg-gray-500'
-              }`} />
-              <span className="font-light">{isPlaying ? 'Reading' : 'Paused'}</span>
-            </div>
+        <>
+          <div className="bg-gray-900 h-1 flex-shrink-0">
+            <div
+              className="progress-fill bg-red-500 h-full"
+              style={{ width: `${((currentWordIndex + 1) / processedText.totalWords) * 100}%` }}
+              role="progressbar"
+              aria-valuenow={currentWordIndex + 1}
+              aria-valuemin={0}
+              aria-valuemax={processedText.totalWords}
+              aria-label={`Reading progress: ${currentWordIndex + 1} of ${processedText.totalWords} words`}
+            />
           </div>
-          
-          <div className="word-counter text-gray-400 font-light">
-            {currentWordIndex + 1} of {processedText.totalWords}
-          </div>
-        </div>
+        </>
       )}
     </div>
   );

@@ -1,5 +1,6 @@
 // TextProcessor service - handles text parsing and preprocessing
 import { ProcessedText } from '../models';
+import { stripMarkdown, tokenize } from '../utils/tokenize';
 import { Word, Paragraph } from '../models';
 
 export class TextProcessor {
@@ -21,7 +22,8 @@ export class TextProcessor {
 
     try {
       const text = await this.readFileContent(file);
-      return this.processText(text);
+      const isMarkdown = file.name.toLowerCase().endsWith('.md') || file.type === 'text/markdown';
+      return this.processText(isMarkdown ? stripMarkdown(text) : text);
     } catch (error) {
       throw new Error(`Failed to read file: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
@@ -120,28 +122,9 @@ export class TextProcessor {
    * Extract words from a single paragraph
    */
   private extractWordsFromParagraph(paragraphText: string, paragraphId: number, startPosition: number): Word[] {
-    const words: Word[] = [];
-    
-    // Strip punctuation while preserving word boundaries
-    // This regex matches word characters, handling contractions and hyphens within words
-    const wordMatches = paragraphText.match(/\b[\w''-]+\b/g);
-    
-    if (!wordMatches) {
-      return words;
-    }
-
-    wordMatches.forEach((wordText, index) => {
-      // Clean the word of any remaining punctuation at edges
-      const cleanWord = wordText.replace(/^[^\w]+|[^\w]+$/g, '');
-      
-      if (cleanWord.length > 0) {
-        // Use Word.create factory method to create Word instance with calculated anchor
-        const word = Word.create(cleanWord, paragraphId, startPosition + index);
-        words.push(word);
-      }
-    });
-
-    return words;
+    return tokenize(paragraphText).map((text, index) =>
+      Word.create(text, paragraphId, startPosition + index)
+    );
   }
 
   /**

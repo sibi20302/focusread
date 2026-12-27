@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { TextProcessor } from './TextProcessor';
-import { ProcessedText } from '../models';
 
 describe('TextProcessor', () => {
   let processor: TextProcessor;
@@ -187,8 +186,9 @@ describe('TextProcessor', () => {
         const file = createMockFile('content', 'test.txt', 'text/plain');
         
         // Mock FileReader to simulate an error
-        const originalFileReader = global.FileReader;
-        global.FileReader = class MockFileReader {
+        const originalFileReader = globalThis.FileReader;
+        globalThis.FileReader = class MockFileReader {
+          onerror: ((event: Event) => void) | null = null;
           readAsText() {
             setTimeout(() => {
               if (this.onerror) {
@@ -196,12 +196,12 @@ describe('TextProcessor', () => {
               }
             }, 0);
           }
-        } as any;
+        } as unknown as typeof FileReader;
         
         await expect(processor.processFile(file)).rejects.toThrow('Failed to read file');
         
         // Restore original FileReader
-        global.FileReader = originalFileReader;
+        globalThis.FileReader = originalFileReader;
       });
     });
   });
@@ -215,8 +215,8 @@ describe('TextProcessor', () => {
     });
 
     it('should handle null/undefined input', () => {
-      const result1 = processor.processText(null as any);
-      const result2 = processor.processText(undefined as any);
+      const result1 = processor.processText(null as unknown as string);
+      const result2 = processor.processText(undefined as unknown as string);
       
       expect(result1.words).toEqual([]);
       expect(result1.paragraphs).toEqual([]);
